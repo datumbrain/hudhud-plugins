@@ -21,7 +21,7 @@ Updates work the same way: change the files, bump `version`, open a pull request
 
 ## How publishing works
 
-On every merge to `main`, CI checks all plugins, builds `index.json` (each plugin's details, file list and SHA-256 hashes) and signs it with an ed25519 key held as a repository secret. It publishes the index and the files on this repository's GitHub Pages. Hudhud checks the signature against a public key built into the app, and installs a file only when its hash matches the index.
+On every merge to `main`, CI checks all plugins, builds `index.json` (each plugin's details, file list and SHA-256 hashes) and signs it with an ed25519 key held as a repository secret. It publishes the index and the files on this repository's GitHub Pages; that is data for the app, not a website. People browse plugins on the [Hudhud site](https://datumbrain.github.io/hudhud/#plugins), which reads the same index. Hudhud checks the signature against a public key built into the app, and installs a file only when its hash matches the index.
 
 | Path | What |
 | --- | --- |

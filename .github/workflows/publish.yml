@@ -1,0 +1,43 @@
+name: Publish index
+
+on:
+  push:
+    branches: [main]
+    paths: [plugins/**, tools/**, .github/workflows/publish.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/check.mjs
+      # Signed with the private key from tools/keygen.mjs; the app only
+      # installs from an index whose signature matches its public key.
+      - name: Build and sign the index
+        env:
+          HUDHUD_INDEX_KEY: ${{ secrets.HUDHUD_INDEX_KEY }}
+        run: node tools/build-index.mjs --require-signature
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

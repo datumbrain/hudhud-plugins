@@ -1,0 +1,12 @@
+{
+  "id": "hello-bird",
+  "name": "Hello bird",
+  "version": "1.0.0",
+  "description": "A starting point: a menu item that makes the bird say hi, and a reminder every so often.",
+  "author": "Your name",
+  "maintainer": "community",
+  "settings": [
+    { "key": "everyMinutes", "type": "number", "label": "Remind every", "help": "Minutes", "default": 60, "min": 5, "max": 240, "step": 5 },
+    { "key": "line", "type": "text", "label": "What the bird says", "default": "Time to stretch!" }
+  ]
+}

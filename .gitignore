@@ -1,0 +1,6 @@
+# built by tools/build-index.mjs
+_site/
+# the signing key from tools/keygen.mjs: never commit it
+*.pem
+.DS_Store
+node_modules/

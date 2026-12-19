@@ -113,7 +113,8 @@ writeFileSync(join(OUT, 'index.html'), `<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Space+Grotesk:wght@500;700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="${SITE}style.css">
 <style>
-  .catalogue { padding: 40px 0 88px; }
+  /* Top and bottom only: .wrap owns the side padding the header and footer share. */
+  .catalogue { padding-top: 40px; padding-bottom: 88px; }
   .catalogue h1 { font-size: clamp(36px, 4.6vw, 54px); line-height: 1.04; }
   .catalogue h1 em { font-style: normal; color: var(--leaf); }
   .catalogue .lede { margin-top: 20px; font-size: 18px; color: var(--muted); max-width: 36em; }

@@ -1,0 +1,12 @@
+{
+  "id": "water-break",
+  "name": "Water break",
+  "version": "1.0.0",
+  "description": "Reminds you to drink a glass of water at a regular interval, every hour by default.",
+  "author": "fahadsiddiqui",
+  "maintainer": "community",
+  "settings": [
+    { "key": "minutes", "type": "number", "label": "Remind me every", "help": "Minutes", "default": 60, "min": 15, "max": 240, "step": 15 },
+    { "key": "sound", "type": "boolean", "label": "Play a sound", "default": false }
+  ]
+}

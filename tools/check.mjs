@@ -15,7 +15,9 @@ import { execFileSync } from 'node:child_process'
 import vm from 'node:vm'
 import { pathToFileURL } from 'node:url'
 
-const PERMISSIONS = ['idle', 'notifications']
+const PERMISSIONS = ['location', 'idle', 'notifications']
+const EVENTS = ['click', 'greet']
+const PAGES = ['location', 'plugins']
 const ALLOWED_FILES = /^(manifest\.json|main\.js|README\.md|icon\.png|[a-z0-9-]+\.js)$/
 const MAX_FILE = 64 << 10
 const ID = /^[a-z][a-z0-9-]{1,39}$/
@@ -56,15 +58,50 @@ export function checkManifest(m) {
   return errs
 }
 
+// A stand-in for hudhud.sun: checks the arguments like the app does and
+// returns plausible times (noon at 12, rise at 6, set at 18), not real ones.
+function sunStandIn() {
+  const day = (d, name) => {
+    if (d === undefined || d === null) return new Date()
+    // Dates made inside the sandbox are not this realm's Date.
+    if (Object.prototype.toString.call(d) === '[object Date]') return new Date(d.getTime())
+    if (typeof d === 'number') return new Date(d)
+    throw new TypeError(`sun.${name}: the first argument must be a Date or a time in ms`)
+  }
+  const place = (p, name) => {
+    if (!p || typeof p.lat !== 'number' || typeof p.lng !== 'number' || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180)
+      throw new TypeError(`sun.${name}: the second argument must be a place {lat, lng}`)
+  }
+  const at = (d, hours) => { const t = new Date(d); t.setHours(0, 0, 0, 0); return new Date(t.getTime() + hours * 3600e3) }
+  return Object.freeze({
+    noon: (d, p) => { place(p, 'noon'); return at(day(d, 'noon'), 12) },
+    rise: (d, p) => { place(p, 'rise'); return at(day(d, 'rise'), 6) },
+    set: (d, p) => { place(p, 'set'); return at(day(d, 'set'), 18) },
+    altitude(d, p, deg, when) {
+      place(p, 'altitude')
+      if (typeof deg !== 'number' || Math.abs(deg) > 90 || (when !== 'morning' && when !== 'evening'))
+        throw new TypeError("sun.altitude: give degrees (-90 to 90) and 'morning' or 'evening'")
+      return at(day(d, 'altitude'), when === 'morning' ? 6 + deg / 15 : 18 - deg / 15)
+    },
+    shadow(d, p, k) {
+      place(p, 'shadow')
+      if (typeof k !== 'number' || k <= 0 || k > 10) throw new TypeError('sun.shadow: factor must be above 0 and at most 10')
+      return at(day(d, 'shadow'), 14 + k)
+    },
+  })
+}
+
 // A dry run: load main.js with a hudhud object that records what it does,
-// then fire each menu item and each timer once. Nothing real happens.
-export function dryRun(code, manifest) {
+// then fire each menu item, event handler and timer once. Nothing real
+// happens. place is what hudhud.location holds (with the permission).
+export function dryRun(code, manifest, place = null) {
   const errs = []
   const config = {}
   for (const f of manifest.settings ?? []) config[f.key] = f.default
   const timers = []
   let menu = []
   let said = 0
+  const handlers = []
   const store = {}
   const hudhud = {
     config: Object.freeze(config),
@@ -79,12 +116,25 @@ export function dryRun(code, manifest) {
     cancel() {},
     setMenu(items) {
       items = items ?? []
-      if (items.length > 5) throw new TypeError('setMenu: at most 5 items')
+      if (items.length > 8) throw new TypeError('setMenu: at most 8 items')
       for (const it of items) {
-        if (!it || !it.label || typeof it.onClick !== 'function') throw new TypeError('setMenu: each item needs a label and an onClick function')
+        if (!it || !it.label) throw new TypeError('setMenu: each item needs a label')
+        if (it.onClick != null && typeof it.onClick !== 'function') throw new TypeError('setMenu: onClick must be a function')
       }
       menu = items
     },
+    setStatus(st) {
+      if (st == null) return
+      if ((st.rows ?? []).length > 8) throw new TypeError('setStatus: at most 8 rows')
+    },
+    on(event, fn) {
+      if (!EVENTS.includes(event) || typeof fn !== 'function') throw new TypeError(`on: event must be one of ${EVENTS.join(', ')}, with a function`)
+      handlers.push([event, fn])
+    },
+    openSettings(page) {
+      if (!PAGES.includes(page)) throw new TypeError(`openSettings: page must be one of ${PAGES.join(', ')}`)
+    },
+    sun: sunStandIn(),
     storage: {
       get: (k) => (k in store ? JSON.parse(store[k]) : undefined),
       set: (k, v) => {
@@ -95,6 +145,7 @@ export function dryRun(code, manifest) {
     },
     log() {},
   }
+  if ((manifest.permissions ?? []).includes('location')) hudhud.location = place ? Object.freeze({ ...place }) : null
   // Only the language itself: no require, process, fetch or timers.
   const ctx = vm.createContext({ hudhud }, { codeGeneration: { strings: false, wasm: false } })
   // Every call runs inside the context with the app's 1 second limit.
@@ -105,8 +156,13 @@ export function dryRun(code, manifest) {
   }
   run('main.js', code)
   for (const [i, it] of [...menu].entries()) {
+    if (!it.onClick) continue // an info row
     ctx.__fn = it.onClick
     run(`menu item ${i} "${it.label}"`, '__fn()')
+  }
+  for (const [ev, fn] of handlers) {
+    ctx.__fn = fn
+    run(`on("${ev}")`, '__fn()')
   }
   for (const [i, fn] of timers.slice(0, 32).entries()) {
     ctx.__fn = fn
@@ -139,9 +195,18 @@ function checkFolder(dir, base, community) {
   const main = m.main || 'main.js'
   if (!existsSync(join(dir, main))) errs.push(`missing ${main}`)
   else {
-    const r = dryRun(readFileSync(join(dir, main), 'utf8'), m)
-    errs.push(...r.errs)
-    if (!r.errs.length) console.log(`  menu: ${JSON.stringify(r.menu)}, timers: ${r.timers}`)
+    const code = readFileSync(join(dir, main), 'utf8')
+    // A plugin with the location permission runs twice: with no place
+    // saved, and with one.
+    const places = (m.permissions ?? []).includes('location')
+      ? [null, { lat: 31.5204, lng: 74.3587, label: 'Lahore, Pakistan', source: 'pin' }]
+      : [null]
+    for (const place of places) {
+      const r = dryRun(code, m, place)
+      const tag = places.length > 1 ? (place ? ' (with a place)' : ' (no place)') : ''
+      errs.push(...r.errs.map((e) => e + tag))
+      if (!r.errs.length) console.log(`  menu${tag}: ${JSON.stringify(r.menu)}, timers: ${r.timers}`)
+    }
   }
   if (!files.includes('README.md')) errs.push('missing README.md (what it does, its settings)')
   if (base && dir.startsWith('plugins/')) {

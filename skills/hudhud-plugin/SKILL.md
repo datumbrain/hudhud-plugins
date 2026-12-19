@@ -49,7 +49,7 @@ Rules, all checked by CI:
 - `name`: up to 40 characters. `description`: 1 to 200. `author`: required.
 - `version`: `MAJOR.MINOR.PATCH`. Bump it with every change to an existing plugin.
 - `maintainer`: always `community`. Only Hudhud's own plugins use `hudhud`.
-- `permissions`: leave out (`idle` and `notifications` are reserved for APIs that don't exist yet).
+- `permissions`: `["location"]` if the plugin reads `hudhud.location`, else leave out (`idle` and `notifications` are reserved for APIs that don't exist yet).
 - `settings`: each needs a unique `key` (letters, digits, `_`), a `label` and a `default` that fits its `type`: `number` (optional `min`, `max`, `step`), `boolean`, `text` (up to 200 characters) or `choice` (`options`, the default must be one of them). Hudhud draws these in Settings and restarts the plugin when they change.
 - Allowed files: `manifest.json`, `README.md`, `icon.png` and `.js` files, each under 64 KB, no subfolders.
 
@@ -61,7 +61,12 @@ Rules, all checked by CI:
 | `hudhud.after(seconds, fn)` | Runs `fn` once. Returns an id. |
 | `hudhud.every(seconds, fn)` | Runs `fn` repeatedly, at least 1 second apart. Returns an id. |
 | `hudhud.cancel(id)` | Stops a timer. |
-| `hudhud.setMenu([{ label, onClick }])` | Replaces the plugin's items in the bird's right-click menu and the menu bar (up to 5, labels up to 40 characters). Call again to update labels. |
+| `hudhud.setMenu([{ label, onClick, detail, active }])` | Replaces the plugin's items in the menu bar and the bird's right-click menu (up to 8, labels up to 40 characters). Without `onClick` an item is an info row; `detail` shows in a column (a time), `active` makes it bold. Call again to update. |
+| `hudhud.setStatus({ title, text, note, rows })` | The plugin's card on the Settings home page; `rows` are `{ label, value, active, muted }` tiles (up to 8). `null` removes it. |
+| `hudhud.on('click' \| 'greet', fn)` | The bird was clicked (or Ask picked), or just appeared. Plugins that answer replace the bird's own hello. |
+| `hudhud.openSettings('location' \| 'plugins')` | Opens Settings at that page. |
+| `hudhud.location` | Permission `location`: the saved place `{ lat, lng, label, source }`, or `null`. The plugin restarts when it changes. |
+| `hudhud.sun.noon/rise/set(date, place)`, `.altitude(date, place, degrees, 'morning' \| 'evening')`, `.shadow(date, place, factor)` | When the sun is where on that calendar day, as a `Date`. `place` is `{ lat, lng }`. |
 | `hudhud.config` | The user's values for the manifest's settings, read-only, e.g. `hudhud.config.minutes`. |
 | `hudhud.storage.get(key)` / `hudhud.storage.set(key, value)` | JSON storage that survives restarts (64 KB). `set(key, undefined)` deletes. |
 | `hudhud.log(...)` | Writes to Hudhud's log. |

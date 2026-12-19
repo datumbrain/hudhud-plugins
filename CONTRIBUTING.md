@@ -8,7 +8,7 @@ Thanks for teaching the bird something new. Plugins run on other people's Macs, 
 
 - the manifest follows the rules in the [guide](docs/guide.md), and the folder name matches its `id`
 - only `manifest.json`, `README.md`, `icon.png` and `.js` files, each under 64 KB, with no subfolders
-- `main.js` loads, and every menu item and timer runs once, without errors and within the 1 second limit, against a stand-in `hudhud` object with no other globals
+- `main.js` loads, and every menu item, `on` handler and timer runs once (with and without a saved place, if it asks for `location`), without errors and within the 1 second limit, against a stand-in `hudhud` object with no other globals
 - a changed plugin has a higher `version`
 - a pull request from a fork adds only `community` plugins
 
